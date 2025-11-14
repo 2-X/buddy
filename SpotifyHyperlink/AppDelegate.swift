@@ -106,18 +106,42 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             
             self.currentTrack = track
-            let markdown = "[\(track.name) - \(track.artist)](\(track.url))"
             
             DispatchQueue.main.async {
-                self.copyLink(markdown, autoPaste: autoPaste)
+                self.copyLink(for: track, autoPaste: autoPaste)
             }
         }
     }
     
-    private func copyLink(_ markdown: String, autoPaste: Bool) {
+    private func copyLink(for track: SpotifyTrack, autoPaste: Bool) {
+        let displayText = "\(track.name) - \(track.artist)"
+        let attributedString = NSMutableAttributedString(string: displayText)
+        let range = NSRange(location: 0, length: attributedString.length)
+        if let url = URL(string: track.url) {
+            attributedString.addAttribute(.link, value: url, range: range)
+        } else {
+            attributedString.addAttribute(.link, value: track.url, range: range)
+        }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(markdown, forType: .string)
+        let item = NSPasteboardItem()
+        item.setString(displayText, forType: .string)
+        if let rtfData = try? attributedString.data(
+            from: NSRange(location: 0, length: attributedString.length),
+            documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]
+        ) {
+            item.setData(rtfData, forType: .rtf)
+        }
+        if let htmlData = try? attributedString.data(
+            from: NSRange(location: 0, length: attributedString.length),
+            documentAttributes: [.documentType: NSAttributedString.DocumentType.html]
+        ), let htmlString = String(data: htmlData, encoding: .utf8) {
+            item.setString(htmlString, forType: .html)
+        }
+        if !pasteboard.writeObjects([item]) {
+            pasteboard.clearContents()
+            pasteboard.setString(displayText, forType: .string)
+        }
         
         guard autoPaste else { return }
         guard ensureAccessibilityPermission() else { return }
